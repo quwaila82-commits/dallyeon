@@ -26,9 +26,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .ci:last-child{border-bottom:none}
 .ck{width:30px;height:30px;border-radius:50%;border:2px solid #333350;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:15px;color:transparent;transition:all .15s;font-family:inherit}
 .ck.on{background:var(--acc);border-color:var(--acc);color:#000}
-.sb{display:block;width:calc(100% - 28px);margin:14px auto;padding:14px;background:var(--acc);color:#000;font-size:16px;font-weight:700;border:none;border-radius:var(--r);cursor:pointer;font-family:inherit;transition:all .2s}
-.sb:active{transform:scale(.97);opacity:.9}
-.sb.ok{background:#166534;color:var(--acc)}
 .dn{display:flex;align-items:center;justify-content:center;gap:16px;padding:10px}
 .dn button{background:var(--card2);border:none;color:#fff;width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:16px;font-family:inherit}
 .dn .dt{font-size:15px;font-weight:600}
@@ -38,6 +35,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .wd{display:flex;gap:5px;justify-content:center;margin:6px 0}
 .wdot{width:34px;height:34px;border-radius:50%;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--dim)}
 .wdot.tr{background:#14532d;color:var(--acc)}.wdot.td{box-shadow:0 0 0 2px var(--acc)}
+.wdot.we{background:#111;color:#333;font-size:9px}
 .pb{height:6px;background:#1a1a2a;border-radius:3px;overflow:hidden;margin-top:6px}
 .pf{height:100%;border-radius:3px;transition:width .3s}
 .pg{background:var(--acc)}.pbl{background:var(--acc2)}.py{background:var(--acc3)}
@@ -55,7 +53,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .rbtn{flex:1;padding:10px 4px;border:2px solid var(--bdr);border-radius:10px;background:var(--card2);color:var(--dim);text-align:center;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .15s}
 .rbtn.on{border-color:var(--acc);background:#14532d;color:var(--acc)}
 .rbtn.itv.on{border-color:var(--acc3);background:#422006;color:var(--acc3)}
-
+.asv{text-align:center;font-size:11px;color:#166534;padding:4px;transition:opacity .3s}
 </style>
 </head>
 <body>
@@ -68,7 +66,7 @@ window.onerror=function(m){document.getElementById("root").innerHTML='<div style
 (function(){try{var m={name:"단련 S3",short_name:"단련",start_url:"./",display:"standalone",background_color:"#08080f",theme_color:"#08080f"};var b=new Blob([JSON.stringify(m)],{type:"application/json"});var l=document.createElement("link");l.rel="manifest";l.href=URL.createObjectURL(b);document.head.appendChild(l)}catch(e){}})();
 </script>
 <script type="text/babel">
-const {useState,useEffect} = React;
+const {useState,useEffect,useRef} = React;
 
 const START="2026-11-25",DDAY="2026-12-29",WT=4,ET=5;
 const KD="s3-daily";
@@ -80,8 +78,8 @@ const dif=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
 const wkn=d=>Math.max(0,Math.floor(dif(START,d)/7));
 const ld=k=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch{return{}}};
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const isWE=d=>{const day=new Date(d).getDay();return day===0||day===6};
 
-/* Progressive overload targets per week */
 const PU=[15,16,18,19,20], PL=[5,5,6,7,7], RN=[20,22,25,28,30];
 const puT=d=>PU[Math.min(wkn(d),4)];
 const plT=d=>PL[Math.min(wkn(d),4)];
@@ -89,9 +87,9 @@ const rnT=d=>RN[Math.min(wkn(d),4)];
 
 const getWk=d=>{const dt=new Date(d),dy=dt.getDay()||7,mn=new Date(dt);mn.setDate(dt.getDate()-dy+1);return Array.from({length:7},(_,i)=>{const x=new Date(mn);x.setDate(mn.getDate()+i);return fmt(x)})};
 
-/* Data: ev=화상영어, em=자습20분단위(0-6), yg=요가10분(0-2), pu=푸시업세트(0-5), pl=풀업세트(0-5), rn=0없음/1러닝/2인터벌 */
-const E=()=>({ev:false,em:0,yg:0,pu:0,pl:0,rn:0,ts:0});
-const isTr=d=>d&&(d.yg>0||d.pu>0||d.pl>0||(typeof d.rn==="number"?d.rn>0:!!d.rn));
+/* ev=화상영어, em=자습20분(0-6), yg=요가10분(0-2), pu=푸시업세트(0-5), pl=풀업세트(0-5), rn=0/1러닝/2인터벌, ab=복근, md=명상 */
+const E=()=>({ev:false,em:0,yg:0,pu:0,pl:0,rn:0,ab:false,md:false,ts:0});
+const isTr=d=>d&&(d.yg>0||d.pu>0||d.pl>0||(typeof d.rn==="number"?d.rn>0:!!d.rn)||d.ab||d.md);
 const engMin=d=>d?(d.ev?20:0)+((d.em||0)*20):0;
 const isEng=d=>engMin(d)>=120;
 
@@ -100,42 +98,62 @@ function App(){
   const[sel,sSel]=useState(now());
   const[all,sAll]=useState(()=>ld(KD));
   const[dy,sDy]=useState(()=>{const d=ld(KD)[now()];return d?{...E(),...d}:E()});
-  const[svd,sSvd]=useState(false);
+  const[flash,sFlash]=useState(false);
 
-  useEffect(()=>{const d=all[sel];sDy(d?{...E(),...d}:E());sSvd(false)},[sel]);
+  const selRef=useRef(sel);
+  const allRef=useRef(all);
+  selRef.current=sel;
+  allRef.current=all;
+
+  useEffect(()=>{const d=all[sel];sDy(d?{...E(),...d}:E())},[sel]);
 
   const t=now(),dL=Math.max(0,dif(t,DDAY)),dT=dif(START,DDAY),dE=Math.max(0,dif(START,t));
   const pt=puT(sel),plt=plT(sel),rnt=rnT(sel);
   const isT=sel===t;
+  const weekend=isWE(sel);
 
-  const save=()=>{const n={...all,[sel]:{...dy,ts:Date.now()}};sAll(n);sv(KD,n);sSvd(true);if(navigator.vibrate)navigator.vibrate(50);setTimeout(()=>sSvd(false),2e3)};
-  const tg=f=>sDy(p=>({...p,[f]:!p[f]}));
+  /* Auto-save: each action saves immediately */
+  const doUpdate=(fn)=>{
+    sDy(prev=>{
+      const next=typeof fn==="function"?fn(prev):{...prev,...fn};
+      const curSel=selRef.current;
+      const curAll=allRef.current;
+      const newAll={...curAll,[curSel]:{...next,ts:Date.now()}};
+      sAll(newAll);
+      allRef.current=newAll;
+      sv(KD,newAll);
+      if(navigator.vibrate)navigator.vibrate(20);
+      sFlash(true);
+      setTimeout(()=>sFlash(false),1000);
+      return next;
+    });
+  };
+
+  const tg=f=>doUpdate(p=>({...p,[f]:!p[f]}));
   const nav=d=>{const dt=new Date(sel);dt.setDate(dt.getDate()+d);const s=fmt(dt);if(s>=START&&s<=DDAY)sSel(s)};
-  const setRn=v=>sDy(p=>({...p,rn:p.rn===v?0:v}));
+  const setRn=v=>doUpdate(p=>({...p,rn:p.rn===v?0:v}));
 
   const wk=getWk(sel);
-  const wTr=wk.filter(d=>isTr(all[d])).length;
+  const wTr=wk.filter(d=>!isWE(d)&&isTr(all[d])).length;
   const wEng=wk.filter(d=>isEng(all[d])).length;
   const wEv=wk.filter(d=>all[d]&&all[d].ev).length;
   const wItv=wk.filter(d=>all[d]&&all[d].rn===2).length;
 
-  const allD=Object.keys(all).filter(d=>d>=START&&d<=DDAY&&isTr(all[d])).sort();
+  const allD=Object.keys(all).filter(d=>d>=START&&d<=DDAY&&!isWE(d)&&isTr(all[d])).sort();
   const allEng=Object.keys(all).filter(d=>d>=START&&d<=DDAY&&isEng(all[d])).sort();
   const totTr=allD.length;
 
   const dObj=new Date(sel),dIdx=dObj.getDay(),dName=DL[dIdx===0?6:dIdx-1];
   const dLabel=(dObj.getMonth()+1)+"/"+dObj.getDate()+" ("+dName+")";
 
-  const dc=(()=>{let n=0;if(isEng(dy))n++;if(dy.yg>=2)n++;if(dy.pu>=5)n++;if(dy.pl>=5)n++;if(typeof dy.rn==="number"?dy.rn>0:!!dy.rn)n++;return n})();
-
-  const rnLabel=v=>v===1?"🏃 러닝":v===2?"⚡ 인터벌":v===3?"🏊 수영":"";
+  const dc=(()=>{let n=0;if(isEng(dy))n++;if(dy.yg>=2)n++;if(dy.pu>=5)n++;if(dy.pl>=5)n++;if(typeof dy.rn==="number"?dy.rn>0:!!dy.rn)n++;if(dy.ab)n++;if(dy.md)n++;return n})();
 
   /* ── Today Tab ── */
   const rToday=()=>(
     <div>
       <div className="dn">
         <button onClick={()=>nav(-1)}>◀</button>
-        <span className="dt">{isT?"오늘 ":""}{dLabel}</span>
+        <span className="dt">{isT?"오늘 ":""}{dLabel}{!isT&&sel<t?" (소급)":""}</span>
         <button onClick={()=>nav(1)}>▶</button>
       </div>
 
@@ -150,11 +168,11 @@ function App(){
           <span style={{fontSize:13,fontWeight:700,color:wEng>=ET?"#34d399":"var(--acc2)"}}>{wEng}/{ET}일 <span style={{fontSize:11,color:"var(--dim)"}}>화상{wEv}/3</span></span>
         </div>
         <div style={{display:"flex",gap:4}}>
-          {wk.map((d,i)=>{const tr=isTr(all[d]);const eng=isEng(all[d]);const isSel=d===sel;return(
-            <div key={d} onClick={()=>sSel(d)} style={{flex:1,textAlign:"center",cursor:"pointer",padding:"4px 0",borderRadius:6,background:isSel?"rgba(99,102,241,0.2)":"transparent",border:isSel?"1px solid var(--acc)":"1px solid transparent"}}>
-              <div style={{fontSize:9,color:"var(--dim)",marginBottom:2}}>{DL[i]}</div>
-              <div style={{fontSize:12}}>{tr?"💪":"·"}</div>
-              <div style={{fontSize:12}}>{eng?"🗣️":"·"}</div>
+          {wk.map((d,i)=>{const we=isWE(d);const tr=!we&&isTr(all[d]);const eng=isEng(all[d]);const isSel=d===sel;return(
+            <div key={d} onClick={()=>sSel(d)} style={{flex:1,textAlign:"center",cursor:"pointer",padding:"4px 0",borderRadius:6,background:isSel?"rgba(99,102,241,0.2)":"transparent",border:isSel?"1px solid var(--acc)":"1px solid transparent",opacity:we?0.4:1}}>
+              <div style={{fontSize:9,color:we?"#333":"var(--dim)",marginBottom:2}}>{DL[i]}</div>
+              <div style={{fontSize:12}}>{we?"휴":tr?"💪":"·"}</div>
+              <div style={{fontSize:12}}>{we?"":eng?"🗣️":"·"}</div>
             </div>
           )})}
         </div>
@@ -162,74 +180,100 @@ function App(){
         {wItv>0 && <div style={{textAlign:"center",marginTop:2,fontSize:11,color:"var(--acc3)"}}>⚡ 인터벌 {wItv}회 완료</div>}
       </div>
 
-      {dc>0 && <div className="comp">오늘 달성: <b>{dc}/5</b> 항목 ({Math.round(dc/5*100)}%)</div>}
+      {/* 주말 휴식 */}
+      {weekend && (
+        <div className="cd" style={{textAlign:"center",padding:"30px 14px"}}>
+          <div style={{fontSize:28,marginBottom:8}}>😴</div>
+          <div style={{fontSize:16,fontWeight:700,marginBottom:4}}>주말 휴식</div>
+          <div style={{fontSize:12,color:"var(--dim)"}}>충분히 쉬고 월요일에 다시!</div>
+        </div>
+      )}
 
-      <div className="cd">
-        <div className="ct" style={{fontSize:12,color:"var(--dim)",fontWeight:400}}>
-          🎯 W{Math.min(wkn(sel)+1,5)} — 푸시업 {pt}개×5 · 풀업 {plt}개×5 · 러닝 {rnt}분
-        </div>
-      </div>
+      {!weekend && (
+        <div>
+          {dc>0 && <div className="comp">달성: <b>{dc}/7</b> 항목 ({Math.round(dc/7*100)}%)</div>}
 
-      {/* 영어 */}
-      <div className="cd">
-        <div className="ct">🗣️ 영어 2시간 <span style={{fontSize:11,color:"var(--dim)",fontWeight:400}}>주5회 · 화상 주3회</span>
-          <span style={{marginLeft:"auto",fontSize:13,color:isEng(dy)?"var(--acc)":"var(--dim)"}}>{engMin(dy)}/120분</span>
-        </div>
-        <div className="ci">
-          <button className={"ck"+(dy.ev?" on":"")} onClick={()=>tg("ev")}>{dy.ev?"✓":""}</button>
-          <div style={{flex:1,fontSize:14}}>화상영어 20분</div>
-        </div>
-        <div style={{paddingTop:8}}>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
-            <span style={{fontSize:13}}>자습 20분×{dy.ev?5:6}</span>
-            <span style={{fontSize:13,color:(dy.ev?dy.em>=5:dy.em>=6)?"var(--acc)":"var(--dim)"}}>{dy.em*20}/{dy.ev?100:120}분</span>
+          <div className="cd">
+            <div className="ct" style={{fontSize:12,color:"var(--dim)",fontWeight:400}}>
+              🎯 W{Math.min(wkn(sel)+1,5)} — 푸시업 {pt}개×5 · 풀업 {plt}개×5 · 러닝 {rnt}분
+            </div>
           </div>
-          <div className="tbar" onClick={()=>sDy(p=>({...p,em:p.em>=(p.ev?5:6)?0:p.em+1}))}>
-            {Array.from({length:dy.ev?5:6},(_,i)=><div key={"em"+i} className={"tseg"+(dy.em>=i+1?" on":"")}/>) }
+
+          {/* 영어 */}
+          <div className="cd">
+            <div className="ct">🗣️ 영어 2시간 <span style={{fontSize:11,color:"var(--dim)",fontWeight:400}}>주5회 · 화상 주3회</span>
+              <span style={{marginLeft:"auto",fontSize:13,color:isEng(dy)?"var(--acc)":"var(--dim)"}}>{engMin(dy)}/120분</span>
+            </div>
+            <div className="ci">
+              <button className={"ck"+(dy.ev?" on":"")} onClick={()=>tg("ev")}>{dy.ev?"✓":""}</button>
+              <div style={{flex:1,fontSize:14}}>화상영어 20분</div>
+            </div>
+            <div style={{paddingTop:8}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
+                <span style={{fontSize:13}}>자습 20분×{dy.ev?5:6}</span>
+                <span style={{fontSize:13,color:(dy.ev?dy.em>=5:dy.em>=6)?"var(--acc)":"var(--dim)"}}>{dy.em*20}/{dy.ev?100:120}분</span>
+              </div>
+              <div className="tbar" onClick={()=>doUpdate(p=>({...p,em:p.em>=(p.ev?5:6)?0:p.em+1}))}>
+                {Array.from({length:dy.ev?5:6},(_,i)=><div key={"em"+i} className={"tseg"+(dy.em>=i+1?" on":"")}/>) }
+              </div>
+            </div>
+          </div>
+
+          {/* 요가 */}
+          <div className="cd" onClick={()=>doUpdate(p=>({...p,yg:p.yg>=2?0:p.yg+1}))} style={{cursor:"pointer"}}>
+            <div className="ct">🤸 요가 <span style={{fontSize:11,color:"var(--dim)",fontWeight:400}}>10분×2</span><span style={{marginLeft:"auto",fontSize:13,color:dy.yg>=2?"var(--acc)":"var(--dim)"}}>{dy.yg}/2</span></div>
+            <div className="tbar">
+              {[1,2].map(i=><div key={"yg"+i} className={"tseg"+(dy.yg>=i?" on":"")}/>) }
+            </div>
+          </div>
+
+          {/* 푸시업 */}
+          <div className="cd" onClick={()=>doUpdate(p=>({...p,pu:(p.pu||0)>=5?0:(p.pu||0)+1}))} style={{cursor:"pointer"}}>
+            <div className="ct">💪 푸시업 <span style={{fontSize:11,color:"var(--dim)",fontWeight:400}}>{pt}개×5세트</span><span style={{marginLeft:"auto",fontSize:13,color:dy.pu>=5?"var(--acc)":"var(--dim)"}}>{dy.pu||0}/5</span></div>
+            <div className="tbar">
+              {[1,2,3,4,5].map(i=><div key={"pu"+i} className={"tseg"+((dy.pu||0)>=i?" on":"")}/>) }
+            </div>
+          </div>
+
+          {/* 풀업 */}
+          <div className="cd" onClick={()=>doUpdate(p=>({...p,pl:(p.pl||0)>=5?0:(p.pl||0)+1}))} style={{cursor:"pointer"}}>
+            <div className="ct">🏋️ 풀업 <span style={{fontSize:11,color:"var(--dim)",fontWeight:400}}>{plt}개×5세트</span><span style={{marginLeft:"auto",fontSize:13,color:dy.pl>=5?"var(--acc)":"var(--dim)"}}>{dy.pl||0}/5</span></div>
+            <div className="tbar">
+              {[1,2,3,4,5].map(i=><div key={"pl"+i} className={"tseg"+((dy.pl||0)>=i?" on":"")}/>) }
+            </div>
+          </div>
+
+          {/* 복근 */}
+          <div className="cd">
+            <div className="ci">
+              <button className={"ck"+(dy.ab?" on":"")} onClick={()=>tg("ab")}>{dy.ab?"✓":""}</button>
+              <div style={{flex:1,fontSize:14}}>🔥 복근 1분</div>
+            </div>
+          </div>
+
+          {/* 명상 */}
+          <div className="cd">
+            <div className="ci">
+              <button className={"ck"+(dy.md?" on":"")} onClick={()=>tg("md")}>{dy.md?"✓":""}</button>
+              <div style={{flex:1,fontSize:14}}>🧘 명상 10분</div>
+            </div>
+          </div>
+
+          {/* 러닝 */}
+          <div className="cd">
+            <div className="ct">🏃 러닝 <span style={{fontSize:11,color:"var(--dim)",fontWeight:400}}>{rnt}분 · 주1회 인터벌</span></div>
+            <div className="rsel">
+              <div className={"rbtn"+(dy.rn===1?" on":"")} onClick={()=>setRn(1)}>🏃<div style={{marginTop:2}}>러닝</div></div>
+              <div className={"rbtn itv"+(dy.rn===2?" on":"")} onClick={()=>setRn(2)}>⚡<div style={{marginTop:2}}>인터벌</div></div>
+            </div>
+          </div>
+
+          {/* 자동저장 표시 */}
+          <div className="asv" style={{opacity:flash?1:0.3}}>
+            {flash?"✓ 자동 저장됨":"터치하면 자동 저장"}
           </div>
         </div>
-      </div>
-
-      {/* 요가 */}
-      <div className="cd" onClick={()=>sDy(p=>({...p,yg:p.yg>=2?0:p.yg+1}))} style={{cursor:"pointer"}}>
-        <div className="ct">🤸 요가 <span style={{fontSize:11,color:"var(--dim)",fontWeight:400}}>10분×2</span><span style={{marginLeft:"auto",fontSize:13,color:dy.yg>=2?"var(--acc)":"var(--dim)"}}>{dy.yg}/2</span></div>
-        <div className="tbar">
-          {[1,2].map(i=><div key={"yg"+i} className={"tseg"+(dy.yg>=i?" on":"")}/>) }
-        </div>
-      </div>
-
-      {/* 푸시업 */}
-      <div className="cd" onClick={()=>sDy(p=>({...p,pu:(p.pu||0)>=5?0:(p.pu||0)+1}))} style={{cursor:"pointer"}}>
-        <div className="ct">💪 푸시업 <span style={{fontSize:11,color:"var(--dim)",fontWeight:400}}>{pt}개×5세트</span><span style={{marginLeft:"auto",fontSize:13,color:dy.pu>=5?"var(--acc)":"var(--dim)"}}>{dy.pu||0}/5</span></div>
-        <div className="tbar">
-          {[1,2,3,4,5].map(i=><div key={"pu"+i} className={"tseg"+((dy.pu||0)>=i?" on":"")}/>) }
-        </div>
-      </div>
-
-      {/* 풀업 */}
-      <div className="cd" onClick={()=>sDy(p=>({...p,pl:(p.pl||0)>=5?0:(p.pl||0)+1}))} style={{cursor:"pointer"}}>
-        <div className="ct">🏋️ 풀업 <span style={{fontSize:11,color:"var(--dim)",fontWeight:400}}>{plt}개×5세트</span><span style={{marginLeft:"auto",fontSize:13,color:dy.pl>=5?"var(--acc)":"var(--dim)"}}>{dy.pl||0}/5</span></div>
-        <div className="tbar">
-          {[1,2,3,4,5].map(i=><div key={"pl"+i} className={"tseg"+((dy.pl||0)>=i?" on":"")}/>) }
-        </div>
-      </div>
-
-      {/* 러닝/수영 */}
-      <div className="cd">
-        <div className="ct">🏃 러닝 <span style={{fontSize:11,color:"var(--dim)",fontWeight:400}}>{rnt}분 · 주1회 인터벌</span></div>
-        <div className="rsel">
-          <div className={"rbtn"+(dy.rn===1?" on":"")} onClick={()=>setRn(1)}>🏃<div style={{marginTop:2}}>러닝</div></div>
-          <div className={"rbtn itv"+(dy.rn===2?" on":"")} onClick={()=>setRn(2)}>⚡<div style={{marginTop:2}}>인터벌</div></div>
-        </div>
-      </div>
-
-      <button className={"sb"+(svd?" ok":"")} onClick={save}>
-        {svd?"✓ 저장완료":"💾 저장"+(all[sel]?" (수정)":"")}
-      </button>
-
-      {all[sel]&&all[sel].ts?<div style={{textAlign:"center",fontSize:11,color:"var(--dim)",marginBottom:16}}>
-        마지막 저장: {new Date(all[sel].ts).toLocaleString("ko-KR")}
-      </div>:null}
+      )}
     </div>
   );
 
@@ -239,7 +283,6 @@ function App(){
     const engHrs=Object.keys(all).filter(d=>d>=START&&d<=DDAY).reduce((s,d)=>s+engMin(all[d]),0);
     const wksE=Math.max(1,Math.ceil(Math.max(1,dE)/7));
     const compR=Math.min(100,Math.round(totTr/Math.max(1,wksE*WT)*100));
-    const engR=Math.min(100,Math.round(engTotal/Math.max(1,wksE*ET)*100));
     const puDays=allD.filter(d=>(all[d].pu||0)>0).length;
     const plDays=allD.filter(d=>(all[d].pl||0)>0).length;
     const itvDays=allD.filter(d=>all[d].rn===2).length;
@@ -256,11 +299,11 @@ function App(){
         <div className="cd">
           <div className="ct">📅 이번 주</div>
           <div className="wd">
-            {wk.map((d,i)=>(
-              <div key={d} className={"wdot"+(isTr(all[d])?" tr":"")+(d===t?" td":"")}>
-                {DL[i]}
+            {wk.map((d,i)=>{const we=isWE(d);return(
+              <div key={d} className={"wdot"+(we?" we":isTr(all[d])?" tr":"")+(d===t?" td":"")}>
+                {we?"휴":DL[i]}
               </div>
-            ))}
+            )})}
           </div>
           <div style={{textAlign:"center",fontSize:13,marginTop:4}}>
             <b style={{color:wTr>=WT?"var(--acc)":"var(--acc3)"}}>{wTr}</b>
@@ -307,7 +350,6 @@ function App(){
           </div>
         </div>
 
-        {/* 주간 목표표 */}
         <div className="cd">
           <div className="ct">📈 5주 점진적 과부하</div>
           <div style={{fontSize:12,lineHeight:2}}>
@@ -346,7 +388,8 @@ function App(){
           </div>
           {filtered.slice(0,30).map(d=>{
             const x=all[d];
-            const tr=isTr(x);
+            const we=isWE(d);
+            const tr=!we&&isTr(x);
             const eng=isEng(x);
             return(
               <div key={d} className="hd" onClick={()=>{sSel(d);sTab(0)}} style={{cursor:"pointer"}}>
@@ -354,16 +397,19 @@ function App(){
                   <span style={{color:tr||eng?"var(--txt)":"var(--dim)"}}>
                     {d===t?"오늘 ":""}{new Date(d).getMonth()+1}/{new Date(d).getDate()} ({DL[new Date(d).getDay()===0?6:new Date(d).getDay()-1]})
                   </span>
-                  {tr||eng?<span style={{fontSize:11,color:"var(--acc)"}}>{tr?"💪":""}  {eng?"🗣️":""}</span>
+                  {we?<span style={{fontSize:11,color:"#333"}}>주말</span>
+                    :tr||eng?<span style={{fontSize:11,color:"var(--acc)"}}>{tr?"💪":""}  {eng?"🗣️":""}</span>
                     :<span style={{fontSize:11,color:"var(--dim)"}}>휴식</span>}
                 </div>
-                {(tr||eng)&&x&&(
+                {!we&&(tr||eng)&&x&&(
                   <div className="htg">
                     {x.ev&&<span className="ht ok">화상영어</span>}
                     {x.em>0&&<span className="ht ok">자습{x.em*20}분</span>}
                     {x.yg>0&&<span className="ht ok">요가{x.yg}/2</span>}
                     {x.pu>0&&<span className="ht ok">푸시업{x.pu}/5</span>}
                     {x.pl>0&&<span className="ht ok">풀업{x.pl}/5</span>}
+                    {x.ab&&<span className="ht ok">복근</span>}
+                    {x.md&&<span className="ht ok">명상</span>}
                     {x.rn===1&&<span className="ht ok">러닝</span>}
                     {x.rn===2&&<span className="ht ok" style={{background:"#422006",color:"var(--acc3)"}}>인터벌</span>}
                   </div>
@@ -412,7 +458,7 @@ function App(){
       {tab===2&&rHistory()}
 
       <div style={{textAlign:"center",padding:"20px 0 40px",fontSize:11,color:"#333"}}>
-        단련 S3 · 11.25~12.29 · 주{WT}회 · 주{ET}회 영어
+        단련 S3 · 11.25~12.29 · 주{WT}회 · 주{ET}회 영어 · 주말휴식
       </div>
     </div>
   );
